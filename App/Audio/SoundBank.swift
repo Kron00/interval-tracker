@@ -11,10 +11,12 @@ final class SoundBank {
     private let log: AudioLog
 
     nonisolated fileprivate static let sampleRate = 44_100.0
-    private static let tones: [Sound: (pitches: [Double], gain: Double)] = [
-        .tick: ([880], 0.6),
-        .phaseChange: ([1320], 0.6),
-        .finish: ([1320, 1760], 0.6),
+    // Match average energy. A sine at the same peak as speech sounds much louder.
+    private static let cueRMS: Float = 0.145
+    private static let tones: [Sound: [Double]] = [
+        .tick: [880],
+        .phaseChange: [1320],
+        .finish: [1320, 1760],
     ]
     /// The most the speech rate may be raised to fit a phrase into its slot. Speech gets about three
     /// times as much faster as the rate rises, so 1.2 is 1.6 times normal speed. Past that it is hard to follow.
@@ -26,32 +28,29 @@ final class SoundBank {
         self.log = log
         silence = Self.buffer([Float](repeating: 0, count: Int(Self.sampleRate)), format)
         for (sound, tone) in Self.tones {
-            let each = sound.slot / Double(tone.pitches.count)
-            buffers[sound] = Self.buffer(tone.pitches.flatMap { Self.sine($0, seconds: each, gain: tone.gain) }, format)
+            let each = sound.slot / Double(tone.count)
+            buffers[sound] = Self.buffer(tone.flatMap { Self.sine($0, seconds: each, gain: Double(Self.cueRMS) * sqrt(2)) }, format)
         }
     }
 
     subscript(sound: Sound) -> AVAudioPCMBuffer? { buffers[sound] }
 
     /// Renders the voice phrases in `sounds` that have no buffer yet, in the order given, so the phrase
-    /// a run needs first is ready first. Returns true when it added one.
+    /// a run needs first can be queued before the rest finish rendering.
     /// A phrase that fails twice is left without a buffer, so the next call tries it again.
-    @discardableResult
-    func prepare(_ sounds: [Sound]) async -> Bool {
-        var added = false
+    func prepare(_ sounds: [Sound], onReady: () -> Void = {}) async {
         for sound in sounds {
             guard case .voice(let utterance) = sound, buffers[sound] == nil, rendering.insert(sound).inserted else { continue }
             defer { rendering.remove(sound) }
             for attempt in 1...2 {
                 if let buffer = await voiceBuffer(utterance, useDefault: attempt == 2) {
                     buffers[sound] = buffer
-                    added = true
+                    onReady()
                     break
                 }
                 log.note("voice \"\(utterance.text)\" did not render, attempt \(attempt) of 2")
             }
         }
-        return added
     }
 
     /// The schedule reserves `utterance.slot` and no more, so a phrase that runs long is spoken again
@@ -91,8 +90,15 @@ final class SoundBank {
 
     private static func phraseBuffer(_ speech: [Float], limit: Int, _ format: AVAudioFormat) -> AVAudioPCMBuffer? {
         var samples = speech
-        guard let peak = samples.map(abs).max() else { return nil }
-        let gain = 0.9 / peak
+        var peak: Float = 0
+        var energy: Float = 0
+        for sample in samples {
+            peak = max(peak, abs(sample))
+            energy += sample * sample
+        }
+        guard energy > 0 else { return nil }
+        let rms = sqrt(energy / Float(samples.count))
+        let gain = min(cueRMS / rms, 0.98 / peak)
         for index in samples.indices { samples[index] *= gain }
 
         if samples.count > limit {

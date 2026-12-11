@@ -5,7 +5,36 @@ import UIKit
 enum SettingsKey {
     static let keepScreenOn = "keepScreenOn"
     static let duckingStrategy = "duckingStrategy"
-    static let headphoneControls = "headphoneControls"
+}
+
+enum WorkoutAudio: String, CaseIterable {
+    case cardio = "Cardio"
+    case stretching = "Stretching"
+
+    init(_ plan: Plan) {
+        switch plan {
+        case .intervals: self = .cardio
+        case .routine: self = .stretching
+        }
+    }
+
+    var volumeKey: String { self == .cardio ? "cardioVolume" : "stretchVolume" }
+    var lowerMusicKey: String { self == .cardio ? "cardioLowerMusic" : "stretchLowerMusic" }
+    // The existing switch on the routine screen should keep its saved value.
+    var controlsKey: String { self == .cardio ? "cardioHeadphoneControls" : "headphoneControls" }
+    var defaultVolume: Double { self == .cardio ? 1 : 0.7 }
+
+    func volume(in defaults: UserDefaults) -> Float {
+        let value = defaults.object(forKey: volumeKey) as? Double ?? defaultVolume
+        return Float(min(1, max(0, value)))
+    }
+
+    func sharing(in defaults: UserDefaults) -> Sharing {
+        if defaults.bool(forKey: controlsKey) { return .exclusive }
+        guard defaults.bool(forKey: lowerMusicKey) else { return .keepVolume }
+        let strategy = defaults.string(forKey: SettingsKey.duckingStrategy).flatMap(DuckingStrategy.init)
+        return .mixing(strategy ?? .toggleOption)
+    }
 }
 
 @MainActor @Observable
@@ -134,11 +163,13 @@ final class RunModel {
     private func reconcile() {
         let now = Date.now
         let defaults = UserDefaults.standard
-        let headphoneControls = defaults.bool(forKey: SettingsKey.headphoneControls)
-        let strategy = defaults.string(forKey: SettingsKey.duckingStrategy).flatMap(DuckingStrategy.init) ?? .toggleOption
-        player.sharing = headphoneControls ? .exclusive : .mixing(strategy)
+        if let session {
+            let audio = WorkoutAudio(session.workout.plan)
+            player.sharing = audio.sharing(in: defaults)
+            player.volume = audio.volume(in: defaults)
+        }
         player.reconcile(CueDemand(for: session, playing: schedule, at: now), at: now)
-        remote.reconcile(headphoneControls ? session : nil, at: now)
+        remote.reconcile(player.sharing == .exclusive ? session : nil, at: now)
         let isActive = if case .active = session?.snapshot(at: now) { true } else { false }
         // A finished card has ended. A heart rate on it would start a new activity with each change.
         liveActivity.reconcile(session, at: now, revision: revision,

@@ -8,6 +8,7 @@ enum DuckingStrategy: String, CaseIterable, Sendable {
 }
 
 enum Sharing: Equatable {
+    case keepVolume
     case mixing(DuckingStrategy)
     /// Other audio stops. iOS sends headphone presses only to an app whose audio does not mix.
     case exclusive
@@ -42,7 +43,12 @@ enum CueDemand: Equatable {
 
 @MainActor
 final class CuePlayer {
-    var sharing = Sharing.mixing(.toggleOption) {
+    var volume: Float = 1 {
+        didSet {
+            if volume != oldValue { graph?.engine.mainMixerNode.outputVolume = volume }
+        }
+    }
+    var sharing = Sharing.keepVolume {
         didSet {
             // A session cannot change between mixing and exclusive while it is live.
             if (sharing == .exclusive) != (oldValue == .exclusive) { teardown() }
@@ -103,7 +109,7 @@ final class CuePlayer {
 
     func prepare(_ vocabulary: [Sound]) {
         Task {
-            if await bank.prepare(vocabulary) { voiceStale = true }
+            await bank.prepare(vocabulary) { self.voiceStale = true }
         }
     }
 
@@ -187,6 +193,7 @@ final class CuePlayer {
 
     private func mix(for schedule: CueSchedule, at now: Date) -> Mix {
         switch sharing {
+        case .keepVolume: .mixing(ducked: false)
         case .exclusive: .exclusive
         case .mixing(let strategy): .mixing(ducked: strategy == .wholeRun || schedule.isDucked(at: now))
         }
@@ -202,6 +209,7 @@ final class CuePlayer {
         applied = mix
 
         let fresh = try Graph(format: bank.format)
+        fresh.engine.mainMixerNode.outputVolume = volume
         try fresh.engine.start()
         fresh.bed.scheduleBuffer(bank.silence, at: nil, options: .loops, completionHandler: nil)
         fresh.bed.play()
@@ -228,6 +236,7 @@ final class CuePlayer {
     private func describe(_ mix: Mix) -> String {
         switch (mix, sharing) {
         case (.mixing(let ducked), .mixing(let strategy)): "\(ducked ? "ducked" : "not ducked"), \(strategy.rawValue)"
+        case (_, .keepVolume): "music unchanged"
         default: "exclusive"
         }
     }
@@ -262,6 +271,12 @@ final class CuePlayer {
         }
     }
 
+    // A cue due right now still needs time to reach the render thread. Limit compensation
+    // on high-latency routes so a countdown cannot play several beats at once.
+    static func renderDelay(untilCue: TimeInterval, latency: TimeInterval) -> TimeInterval {
+        max(0.03, untilCue - min(max(0, latency), 0.4))
+    }
+
     private func queue(_ todo: CueSchedule, on graph: Graph, voiceOnly: Bool) {
         graph.speaker.stop()
         graph.speaker.play()
@@ -270,14 +285,14 @@ final class CuePlayer {
             graph.beeper.play()
         }
 
+        let latency = graph.speaker.outputPresentationLatency
         let now = Date.now
         let hostNow = mach_absolute_time()
         var count = 0
         for timed in todo.windows.flatMap(\.sounds) {
             let isVoice = if case .voice = timed.sound { true } else { false }
             guard isVoice || !voiceOnly, let buffer = bank[timed.sound] else { continue }
-            // A cue that is due now still needs a moment to reach the render thread, or its start is clipped.
-            let delay = max(0.03, timed.at.timeIntervalSince(now))
+            let delay = Self.renderDelay(untilCue: timed.at.timeIntervalSince(now), latency: latency)
             let when = AVAudioTime(hostTime: hostNow + UInt64(delay * Self.hostTicksPerSecond))
             (isVoice ? graph.speaker : graph.beeper).scheduleBuffer(buffer, at: when, options: [], completionHandler: nil)
             count += 1

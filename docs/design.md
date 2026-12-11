@@ -57,6 +57,12 @@ The back button is the mirror of the forward button. `Timeline.backPoint` finds 
 
 The time you worked follows from the same numbers. It is the timed length, minus what you skipped, plus what you went back over and did again, plus the time you spent in holds counted in reps. A wait for **Start** is not work, so `Session` drops that time when you tap **Start**. The clock keeps the time the run has been running even while the run waits, which is how a hold counted in reps knows how long you took.
 
+## How cues mix with music
+
+Cardio and Stretching each have their own mixer volume and sharing mode. Both start with music unchanged. The schedule still carries duck windows, but the player keeps the same mixing session throughout unless **Lower music** is enabled. The dips described below apply when lowering music for individual cues. Headphone controls take priority because they require exclusive audio. A previously saved headphone setting carries over to stretching only.
+
+Speech and tones target the same RMS level. A peak ceiling prevents clipping on speech with sharp transients. The cue slider scales the app mixer alone. When queueing, the player advances rendering by the output latency reported by the audio graph, limited to 400 ms to preserve separation on slow routes. The dates in the schedule are still the times the listener should hear the cues.
+
 ## Why the cue schedule is data
 
 `Session.cueSchedule` returns the sounds the run plays by itself, each with the date it plays, grouped into `DuckWindow`s. That is every sound up to the gate the run will wait at, or up to the finish. Nothing after a gate is scheduled until the run has passed it. A window is one stretch of lowered music and the sounds inside it. The package decides what sounds when and how long the music stays low. The app only executes the schedule.

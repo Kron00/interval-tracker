@@ -10,7 +10,23 @@ final class SoundBankTests: XCTestCase {
         for sound in [Sound.tick, .phaseChange, .finish] {
             let buffer = try XCTUnwrap(bank[sound], "\(sound) has no buffer")
             XCTAssertEqual(seconds(of: buffer), sound.slot, accuracy: 0.01, "\(sound)")
-            XCTAssertGreaterThan(peak(of: buffer), 0.3, "\(sound) is silent")
+            XCTAssertGreaterThan(peak(of: buffer), 0.1, "\(sound) is silent")
+        }
+    }
+
+    func testBeepsAndVoiceStayWithinThreeDecibelsOfEachOther() async throws {
+        let bank = SoundBank(log: AudioLog())
+        let sounds = Session(.norwegian4x4, cues: CuePreferences(), startingAt: .now).vocabulary
+        await bank.prepare(sounds)
+        func level(_ sound: Sound) throws -> Float {
+            let buffer = try XCTUnwrap(bank[sound])
+            let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+            let energy = samples.reduce(Float.zero) { $0 + $1 * $1 }
+            return 10 * log10(energy / Float(samples.count))
+        }
+        let reference = try level(.tick)
+        for sound in sounds {
+            XCTAssertEqual(try level(sound), reference, accuracy: 3, "\(sound)")
         }
     }
 

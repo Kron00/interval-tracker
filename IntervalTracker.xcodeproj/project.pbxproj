@@ -69,6 +69,7 @@
 		EF36393DEEDFF13E9147E6C0 /* ChatGPTAccountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48F61216BF670F56C557580C /* ChatGPTAccountTests.swift */; };
 		F94AFA1A2BCF4DA11CBE7C2C /* KeychainVaultStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A435E01A4F405F0BAF59ED27 /* KeychainVaultStoreTests.swift */; };
 		F9B89FAC239D916E334E1620 /* HeartRateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE64A5988350243056EA5084 /* HeartRateViews.swift */; };
+		FD6185DFE5BBB9137F705BE4 /* Coach in Resources */ = {isa = PBXBuildFile; fileRef = CBF124BF1FD769F903306BBC /* Coach */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -164,6 +165,7 @@
 		BFC18363A72C8A53702FD9C8 /* HeartRateMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartRateMonitor.swift; sourceTree = "<group>"; };
 		C1ACD71C39BA043E79C9E697 /* DescribeFlowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DescribeFlowUITests.swift; sourceTree = "<group>"; };
 		C855F1BE1436864F59F44994 /* SignInAttempt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInAttempt.swift; sourceTree = "<group>"; };
+		CBF124BF1FD769F903306BBC /* Coach */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Coach; path = App/Audio/Coach; sourceTree = SOURCE_ROOT; };
 		CECF6F8116BF0058C8911025 /* ChatGPTModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTModel.swift; sourceTree = "<group>"; };
 		D34501DF4E9755F47922FC79 /* HistoryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryUITests.swift; sourceTree = "<group>"; };
 		D391522F32AAFDF0379B8A73 /* ChatGPTModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTModelTests.swift; sourceTree = "<group>"; };
@@ -281,6 +283,7 @@
 			isa = PBXGroup;
 			children = (
 				A3D1772091FDA9F49DA82650 /* AudioLog.swift */,
+				CBF124BF1FD769F903306BBC /* Coach */,
 				FB0AEDE3457A6104C3C5258A /* CuePlayer.swift */,
 				5CBE4144F81F89060C1019D7 /* HeadphoneRemote.swift */,
 				46011024D987AED32EC6E4FB /* HeadsUpSilence.wav */,
@@ -485,6 +488,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BEFF4E550D75B1070B67FCB5 /* Assets.xcassets in Resources */,
+				FD6185DFE5BBB9137F705BE4 /* Coach in Resources */,
 				0250B18C9E6DFEE40830C182 /* HeadsUpSilence.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

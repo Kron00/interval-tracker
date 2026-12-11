@@ -14,6 +14,37 @@ final class SoundBankTests: XCTestCase {
         }
     }
 
+    func testCoachCoversAllRoundsBothWarningsAndDailyStretch() async throws {
+        var timer = Workout.norwegian4x4
+        guard case .intervals(var intervals) = timer.plan else { return XCTFail("Expected intervals") }
+        intervals.rounds = try XCTUnwrap(Count(Count.range.upperBound))
+        timer.plan = .intervals(intervals)
+        var sounds = Set<Sound>()
+        for workout in [timer, .dailyStretch] {
+            for warning in [HeadsUp.ten, .thirty] {
+                let session = Session(workout, cues: CuePreferences(headsUp: warning), startingAt: .now)
+                sounds.formUnion(session.vocabulary)
+            }
+        }
+        for case .voice(let phrase) in sounds {
+            let samples = await Coach.samples(for: phrase)
+            let clip = try XCTUnwrap(samples, phrase.text)
+            XCTAssertGreaterThan(clip.map(abs).max() ?? 0, 0.3, phrase.text)
+            XCTAssertLessThan(Double(clip.count) / 44_100, phrase.slot, phrase.text)
+        }
+    }
+
+    func testCustomNameStillUsesSpeech() async throws {
+        let name = Utterance("Seated shoulder rolls")
+        let clip = await Coach.samples(for: name)
+        XCTAssertNil(clip)
+        let bank = SoundBank(log: AudioLog())
+        await bank.prepare([.voice(name)])
+        guard let buffer = bank[.voice(name)] else { throw XCTSkip("Speech service unavailable") }
+        XCTAssertGreaterThan(peak(of: buffer), 0.3)
+        XCTAssertLessThanOrEqual(seconds(of: buffer), name.slot)
+    }
+
     func testVoicePhrasesRenderWithinTheirSlots() async throws {
         let phrases = try await rendered(.norwegian4x4)
         XCTAssertEqual(phrases.count, 9, "warm-up, get ready, rounds one to three, last round, rest, cool-down, complete")
@@ -48,28 +79,15 @@ final class SoundBankTests: XCTestCase {
     }
 
     private func rendered(_ workout: Workout, cues: CuePreferences = CuePreferences()) async throws -> [(sound: Sound, buffer: AVAudioPCMBuffer)] {
-        guard AVSpeechSynthesisVoice(language: "en-US") != nil else {
-            throw XCTSkip("This simulator has no en-US speech voice.")
-        }
         let log = AudioLog()
         let bank = SoundBank(log: log)
         let vocabulary = Session(workout, cues: cues, startingAt: .now).vocabulary
         let voices = vocabulary.filter { if case .voice = $0 { true } else { false } }
 
-        // The simulator's speech service can time out for a minute after boot, most often on CI. The bank
-        // renders a failed phrase again on a later call, as the app does when a run starts or skips.
-        let started = Date.now
-        var phrases: [(sound: Sound, buffer: AVAudioPCMBuffer)] = []
-        for _ in 0..<4 where phrases.count < voices.count {
-            await bank.prepare(vocabulary)
-            phrases = voices.compactMap { sound in bank[sound].map { (sound: sound, buffer: $0) } }
+        await bank.prepare(vocabulary)
+        let phrases = try voices.map { sound in
+            (sound: sound, buffer: try XCTUnwrap(bank[sound], "\(sound)"))
         }
-        let elapsed = Date.now.timeIntervalSince(started)
-
-        if phrases.count < voices.count {
-            throw XCTSkip("The speech service rendered \(phrases.count) of \(voices.count) phrases in this simulator, so the slots cannot be checked here: \(log.lines)")
-        }
-        print("voice render: \(workout.name), \(phrases.count) phrases in \(elapsed) s, lengths \(phrases.map { "\($0.sound): \(seconds(of: $0.buffer)) of \($0.sound.slot)" }), log: \(log.lines)")
         return phrases
     }
 

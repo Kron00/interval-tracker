@@ -151,7 +151,11 @@ Two limits follow from the slot:
 
 A routine speaks a name only when a wait begins. A wait holds the run until you tap, so nothing can follow the phrase and no name is ever dropped. If you tap **Start** while the name is still playing, the count-in replaces it.
 
-`SoundBank` renders each phrase to a buffer before the run and must deliver a buffer no longer than the slot. If the rendered speech runs long, `SoundBank` renders it once more at a faster rate. If the speech still runs long, `SoundBank` cuts it at the slot and writes a line to the audio log. In the simulator, all fourteen Daily Stretch phrases fit at normal speed. The closest is "Hip Flexor Couch Stretch, left side" at 2.48 s of 2.5 s. A phone may use a different voice, so that margin is not proven there.
+`SoundBank` renders each phrase to a buffer before the run and must deliver a buffer no longer than the slot. If the rendered speech runs long, `SoundBank` renders it once more at a faster rate. If the speech still runs long, `SoundBank` cuts it at the slot and writes a line to the audio log.
+
+The interval cues and Daily Stretch names come from mono 44.1 kHz AAC clips in `App/Audio/Coach`. They were generated offline with Kokoro 82M v1.0, voice `af_heart`, at 0.96 speed. Each filename before the final extension matches the exact words in the schedule. The app decodes only the clips a run needs. No model or network connection is needed on the phone.
+
+For other names, or if a clip cannot be used, the speech queue prefers a premium US English voice, then enhanced, then the system default. The second attempt uses the default in case a downloaded voice failed.
 
 ### What a stretch boundary sounds like
 

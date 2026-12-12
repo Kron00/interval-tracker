@@ -137,7 +137,20 @@ final class RunFlowUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: Self.patience))
         settings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.patience))
+        let lowerMusic = app.switches["lowerMusicSetting"].firstMatch
+        XCTAssertEqual(lowerMusic.value as? String, "0")
         snap(app, "10-settings")
+        let volume = app.sliders["cueVolume"]
+        XCTAssertEqual(volume.normalizedSliderPosition, 1, accuracy: 0.01)
+        app.buttons["Stretching"].tap()
+        XCTAssertEqual(volume.normalizedSliderPosition, 0.7, accuracy: 0.01)
+        volume.adjust(toNormalizedSliderPosition: 0.4)
+        app.buttons["Cardio"].tap()
+        XCTAssertEqual(volume.normalizedSliderPosition, 1, accuracy: 0.01)
+        app.buttons["Stretching"].tap()
+        XCTAssertEqual(volume.normalizedSliderPosition, 0.4, accuracy: 0.06)
+        volume.adjust(toNormalizedSliderPosition: 0.7)
+        app.buttons["Cardio"].tap()
 
         let troubleshooting = app.buttons["troubleshootingLink"]
         for _ in 0..<6 where !troubleshooting.isHittable { app.swipeUp() }

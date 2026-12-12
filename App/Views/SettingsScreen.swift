@@ -17,8 +17,10 @@ struct SettingsScreen: View {
     static let audioCheckCues = CuePreferences(countdown: .three, voice: true, headsUp: .ten)
 
     @AppStorage(SettingsKey.keepScreenOn) private var keepScreenOn = true
+    @State private var audio = WorkoutAudio.cardio
+    @AppStorage(WorkoutAudio.cardio.lowerMusicKey) private var lowerMusic = false
     @AppStorage(SettingsKey.duckingStrategy) private var strategy = DuckingStrategy.toggleOption
-    @AppStorage(SettingsKey.headphoneControls) private var headphoneControls = false
+    @AppStorage(WorkoutAudio.cardio.controlsKey) private var headphoneControls = false
 
     var body: some View {
         NavigationStack {
@@ -44,20 +46,25 @@ struct SettingsScreen: View {
                 }
 
                 Section {
+                    Picker("Workout type", selection: $audio) {
+                        ForEach(WorkoutAudio.allCases, id: \.self) { kind in
+                            Text(kind.rawValue).tag(kind)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    CueVolumeSettings(audio: audio).id(audio)
+                } header: {
+                    Text("Workout audio")
+                } footer: {
+                    Text("Cue volume changes the voice and beeps together. Headphone controls stop music from other apps.")
+                }
+
+                Section {
                     LabeledContent("Live Activity", value: liveActivityProblem == nil ? "On" : "Off")
                 } header: {
                     Text("Lock screen and Dynamic Island")
                 } footer: {
                     Text(liveActivityProblem ?? "A workout shows on the lock screen and in the Dynamic Island, with the time left and what is up next, while you use other apps. It lights up when the voice says \"Get ready\".")
-                }
-
-                Section {
-                    Toggle("Headphone controls", isOn: $headphoneControls)
-                        .accessibilityIdentifier("headphoneControlsSetting")
-                } header: {
-                    Text("Headphones")
-                } footer: {
-                    Text("Music from other apps stops during a workout. Press to pause or resume. Double-press to skip a phase, or to move on from a stretch. Triple-press to go back a phase, or to the stretch before. While a stretch routine waits, a single press is Start or Next.")
                 }
 
                 HeartRateSettings(monitor: heartRate)
@@ -69,14 +76,16 @@ struct SettingsScreen: View {
                 ChatGPTSettings()
 
                 Section {
-                    Text("Start your music, run the check, then lock the phone.")
+                    Text("Start your music, run the check, then lock the phone. This check uses your Cardio audio settings.")
                     Label("The lock screen shows \"Warm-up\" with a countdown. At 0:20 you hear \"Get ready. Ten seconds.\" and the lock screen lights up.", systemImage: "1.circle")
                     Label("At 0:27 you hear three beeps, a tone and \"Round one\". Silence means the app was suspended while locked.", systemImage: "2.circle")
                     if headphoneControls {
                         Label("The music stops when the check starts, because Headphone controls is on.", systemImage: "3.circle")
-                    } else {
+                    } else if lowerMusic {
                         Label(strategy.checkExpectation, systemImage: "3.circle")
                         Label("After \"Workout complete\" at 1:02 the music plays at full volume.", systemImage: "4.circle")
+                    } else {
+                        Label("The cues play over your music at its usual volume.", systemImage: "3.circle")
                     }
                     Button("Run 1-minute audio check", action: startAudioCheck)
                         .fontWeight(.semibold)
@@ -88,7 +97,7 @@ struct SettingsScreen: View {
                 }
 
                 Section {
-                    Text("Turn on Headphone controls, run the audio check, then lock the phone.")
+                    Text("Turn on Headphone controls for Cardio, run the audio check, then lock the phone.")
                     Label("The lock screen shows \"Warm-up\" and \"Audio check\" with pause, back and forward buttons.", systemImage: "1.circle")
                     Label("Press pause, wait 10 seconds, then press play. The countdown carries on from where it stopped.", systemImage: "2.circle")
                     Label("Now press the headphones. One press pauses, two skip, three go back.", systemImage: "3.circle")
@@ -125,6 +134,31 @@ struct SettingsScreen: View {
     }
 }
 
+private struct CueVolumeSettings: View {
+    @AppStorage private var volume: Double
+    @AppStorage private var lowerMusic: Bool
+    @AppStorage private var controls: Bool
+
+    init(audio: WorkoutAudio) {
+        _volume = AppStorage(wrappedValue: audio.defaultVolume, audio.volumeKey)
+        _lowerMusic = AppStorage(wrappedValue: false, audio.lowerMusicKey)
+        _controls = AppStorage(wrappedValue: false, audio.controlsKey)
+    }
+
+    var body: some View {
+        VStack {
+            LabeledContent("Cue volume", value: volume.formatted(.percent.precision(.fractionLength(0))))
+            Slider(value: $volume, in: 0...1, step: 0.05) { Text("Cue volume") }
+                .accessibilityIdentifier("cueVolume")
+        }
+        Toggle("Lower music", isOn: $lowerMusic)
+            .disabled(controls)
+            .accessibilityIdentifier("lowerMusicSetting")
+        Toggle("Headphone controls", isOn: $controls)
+            .accessibilityIdentifier("headphoneControlsSetting")
+    }
+}
+
 private struct TroubleshootingScreen: View {
     let log: AudioLog
 
@@ -149,7 +183,7 @@ private struct TroubleshootingScreen: View {
             } header: {
                 Text("Music ducking")
             } footer: {
-                Text("How your music is lowered while a cue plays. Change it only if the audio check fails, then run the check again.")
+                Text("These options apply only when Lower music is on in Settings.")
             }
 
             Section {

@@ -10,11 +10,13 @@ final class SoundBank {
     private var rendering: Set<Sound> = []
     private let log: AudioLog
 
-    private static let sampleRate = 44_100.0
-    private static let tones: [Sound: (pitches: [Double], gain: Double)] = [
-        .tick: ([880], 0.6),
-        .phaseChange: ([1320], 0.6),
-        .finish: ([1320, 1760], 0.6),
+    nonisolated fileprivate static let sampleRate = 44_100.0
+    // Match average energy. A sine at the same peak as speech sounds much louder.
+    private static let cueRMS: Float = 0.145
+    private static let tones: [Sound: [Double]] = [
+        .tick: [880],
+        .phaseChange: [1320],
+        .finish: [1320, 1760],
     ]
     /// The most the speech rate may be raised to fit a phrase into its slot. Speech gets about three
     /// times as much faster as the rate rises, so 1.2 is 1.6 times normal speed. Past that it is hard to follow.
@@ -26,43 +28,43 @@ final class SoundBank {
         self.log = log
         silence = Self.buffer([Float](repeating: 0, count: Int(Self.sampleRate)), format)
         for (sound, tone) in Self.tones {
-            let each = sound.slot / Double(tone.pitches.count)
-            buffers[sound] = Self.buffer(tone.pitches.flatMap { Self.sine($0, seconds: each, gain: tone.gain) }, format)
+            let each = sound.slot / Double(tone.count)
+            buffers[sound] = Self.buffer(tone.flatMap { Self.sine($0, seconds: each, gain: Double(Self.cueRMS) * sqrt(2)) }, format)
         }
     }
 
     subscript(sound: Sound) -> AVAudioPCMBuffer? { buffers[sound] }
 
     /// Renders the voice phrases in `sounds` that have no buffer yet, in the order given, so the phrase
-    /// a run needs first is ready first. Returns true when it added one.
+    /// a run needs first can be queued before the rest finish rendering.
     /// A phrase that fails twice is left without a buffer, so the next call tries it again.
-    @discardableResult
-    func prepare(_ sounds: [Sound]) async -> Bool {
-        var added = false
+    func prepare(_ sounds: [Sound], onReady: () -> Void = {}) async {
         for sound in sounds {
             guard case .voice(let utterance) = sound, buffers[sound] == nil, rendering.insert(sound).inserted else { continue }
             defer { rendering.remove(sound) }
             for attempt in 1...2 {
-                if let buffer = await voiceBuffer(utterance) {
+                if let buffer = await voiceBuffer(utterance, useDefault: attempt == 2) {
                     buffers[sound] = buffer
-                    added = true
+                    onReady()
                     break
                 }
                 log.note("voice \"\(utterance.text)\" did not render, attempt \(attempt) of 2")
             }
         }
-        return added
     }
 
     /// The schedule reserves `utterance.slot` and no more, so a phrase that runs long is spoken again
     /// faster, and cut only if it still does not fit.
-    private func voiceBuffer(_ utterance: Utterance) async -> AVAudioPCMBuffer? {
+    private func voiceBuffer(_ utterance: Utterance, useDefault: Bool) async -> AVAudioPCMBuffer? {
         let limit = Int(utterance.slot * Self.sampleRate)
-        var samples = Self.withoutSilence(await SpeechRender(target: format).samples(for: utterance.text, rate: 1))
+        if let clip = await Coach.samples(for: utterance), !clip.isEmpty, clip.count <= limit {
+            return Self.phraseBuffer(clip, limit: limit, format)
+        }
+        var samples = Self.withoutSilence(await SpeechRender(target: format, useDefault: useDefault).samples(for: utterance.text, rate: 1))
         if samples.count > limit {
             let speedNeeded = 1.1 * Double(samples.count) / Double(limit)
             let rate = min(Self.fastestSpeechRate, 1 + (speedNeeded - 1) / 3)
-            let faster = Self.withoutSilence(await SpeechRender(target: format).samples(for: utterance.text, rate: rate))
+            let faster = Self.withoutSilence(await SpeechRender(target: format, useDefault: useDefault).samples(for: utterance.text, rate: rate))
             if !faster.isEmpty { samples = faster }
             if samples.count > limit {
                 log.note("voice \"\(utterance.text)\" is cut to its \(utterance.slot) s slot")
@@ -88,8 +90,15 @@ final class SoundBank {
 
     private static func phraseBuffer(_ speech: [Float], limit: Int, _ format: AVAudioFormat) -> AVAudioPCMBuffer? {
         var samples = speech
-        guard let peak = samples.map(abs).max() else { return nil }
-        let gain = 0.9 / peak
+        var peak: Float = 0
+        var energy: Float = 0
+        for sample in samples {
+            peak = max(peak, abs(sample))
+            energy += sample * sample
+        }
+        guard energy > 0 else { return nil }
+        let rms = sqrt(energy / Float(samples.count))
+        let gain = min(cueRMS / rms, 0.98 / peak)
         for index in samples.indices { samples[index] *= gain }
 
         if samples.count > limit {
@@ -113,6 +122,25 @@ final class SoundBank {
     }
 }
 
+enum Coach {
+    // Match against known filenames so a custom stretch name never becomes a path.
+    private static let clips = Dictionary(uniqueKeysWithValues:
+        (Bundle.main.urls(forResourcesWithExtension: "m4a", subdirectory: "Coach") ?? []).map {
+            ($0.deletingPathExtension().lastPathComponent, $0)
+        })
+
+    static func samples(for utterance: Utterance) async -> [Float]? {
+        guard let url = clips[utterance.text],
+              let file = try? AVAudioFile(forReading: url),
+              file.processingFormat.channelCount == 1,
+              file.processingFormat.sampleRate == SoundBank.sampleRate,
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: buffer)) != nil,
+              let channel = buffer.floatChannelData else { return nil }
+        return Array(UnsafeBufferPointer(start: channel[0], count: Int(buffer.frameLength)))
+    }
+}
+
 private final class SpeechRender: @unchecked Sendable {
     private let target: AVAudioFormat
     private var synthesizer: AVSpeechSynthesizer?
@@ -124,7 +152,16 @@ private final class SpeechRender: @unchecked Sendable {
     private static let timeout: TimeInterval = 5
     private static let queue = DispatchQueue(label: "IntervalTracker.speech", qos: .userInitiated)
 
-    init(target: AVAudioFormat) { self.target = target }
+    private static let preferredVoice = AVSpeechSynthesisVoice.speechVoices()
+        .filter { $0.language == "en-US" && $0.quality != .default && !$0.voiceTraits.contains(.isPersonalVoice) }
+        .max { $0.quality.rawValue < $1.quality.rawValue }
+
+    private let useDefault: Bool
+
+    init(target: AVAudioFormat, useDefault: Bool) {
+        self.target = target
+        self.useDefault = useDefault
+    }
 
     func samples(for text: String, rate: Double) async -> [Float] {
         await withCheckedContinuation { continuation in
@@ -135,7 +172,7 @@ private final class SpeechRender: @unchecked Sendable {
                 let synthesizer = AVSpeechSynthesizer()
                 lock.withLock { self.synthesizer = synthesizer }
                 let utterance = AVSpeechUtterance(string: text)
-                utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+                utterance.voice = (useDefault ? nil : Self.preferredVoice) ?? AVSpeechSynthesisVoice(language: "en-US")
                 utterance.rate = AVSpeechUtteranceDefaultSpeechRate * Float(rate)
                 synthesizer.write(utterance) { [self] buffer in
                     guard let chunk = buffer as? AVAudioPCMBuffer else { return }

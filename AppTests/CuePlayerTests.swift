@@ -1,9 +1,53 @@
+import AVFoundation
 import IntervalCore
 import XCTest
 @testable import IntervalTracker
 
 @MainActor
 final class CuePlayerTests: XCTestCase {
+    func testStretchSettingsNeverStopOrLowerCardioMusic() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let cardio = WorkoutAudio(Workout.norwegian4x4.plan)
+        let stretch = WorkoutAudio(Workout.dailyStretch.plan)
+        defaults.set(true, forKey: "headphoneControls")
+        defaults.set(DuckingStrategy.wholeRun.rawValue, forKey: SettingsKey.duckingStrategy)
+        defaults.set(0.4, forKey: stretch.volumeKey)
+        XCTAssertEqual(stretch.sharing(in: defaults), .exclusive)
+        XCTAssertEqual(stretch.volume(in: defaults), 0.4)
+        XCTAssertEqual(cardio.sharing(in: defaults), .keepVolume)
+        XCTAssertEqual(cardio.volume(in: defaults), 1)
+        defaults.set(true, forKey: cardio.lowerMusicKey)
+        XCTAssertEqual(cardio.sharing(in: defaults), .mixing(.wholeRun))
+    }
+
+    func testMusicStaysAtItsOwnVolumeAcrossCueBoundariesByDefault() throws {
+        let log = AudioLog()
+        let player = CuePlayer(bank: SoundBank(log: log), log: log)
+        defer { player.reconcile(.none, at: .now) }
+        let start = Date.now
+        let session = Session(.norwegian4x4, cues: CuePreferences(), startingAt: start)
+        let schedule = try XCTUnwrap(session.cueSchedule)
+        for offset in [0.0, 10, 299, 301] {
+            player.reconcile(.playing(schedule), at: start + offset)
+            if log.cuesAreSilent { throw XCTSkip("Audio unavailable: \(log.lines)") }
+            let options = AVAudioSession.sharedInstance().categoryOptions
+            XCTAssertTrue(options.contains(.mixWithOthers))
+            XCTAssertFalse(options.contains(.duckOthers))
+        }
+        player.sharing = .mixing(.toggleOption)
+        player.reconcile(.playing(schedule), at: start + 301)
+        XCTAssertTrue(AVAudioSession.sharedInstance().categoryOptions.contains(.duckOthers))
+    }
+
+    func testQueuedCuesAllowForOutputLatencyAndImmediateCuesKeepRenderTime() {
+        XCTAssertEqual(CuePlayer.renderDelay(untilCue: 1, latency: 0.18), 0.82, accuracy: 0.001)
+        XCTAssertEqual(CuePlayer.renderDelay(untilCue: 1, latency: 0), 1)
+        XCTAssertEqual(CuePlayer.renderDelay(untilCue: 0, latency: 0.18), 0.03)
+        XCTAssertGreaterThan(CuePlayer.renderDelay(untilCue: 1, latency: 2), 0.5)
+    }
+
     func testLateVoicesCanBeQueuedBetweenPhrasesWhileTheMusicStaysDucked() throws {
         let work = try XCTUnwrap(Span(seconds: 4))
         let rounds = try XCTUnwrap(Count(2))

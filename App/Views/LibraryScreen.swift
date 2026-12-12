@@ -419,7 +419,7 @@ private struct StretchRows: View {
 }
 
 private struct HeadphoneControlsCard: View {
-    @AppStorage(SettingsKey.headphoneControls) private var isOn = false
+    @AppStorage(WorkoutAudio.stretching.controlsKey) private var isOn = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {

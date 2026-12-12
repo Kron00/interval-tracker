@@ -207,10 +207,16 @@ final class DescribeFlowUITests: XCTestCase {
 
         let key = app.secureTextFields["apiKeyField"]
         XCTAssertTrue(key.exists)
-        XCTAssertFalse(app.buttons["saveKeyButton"].isEnabled)
+        let save = app.buttons["saveKeyButton"]
+        let window = app.windows.firstMatch
+        for _ in 0..<4 where !save.exists {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        }
+        XCTAssertFalse(save.isEnabled)
         key.tap()
         key.typeText("sk-test-key")
-        app.buttons["saveKeyButton"].tap()
+        save.tap()
         XCTAssertTrue(app.buttons["removeKeyButton"].waitForExistence(timeout: Self.patience))
         XCTAssertFalse(key.exists, "a saved key is never shown again")
         scrollBack(app, to: status)

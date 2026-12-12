@@ -30,7 +30,7 @@ A workout timer for iPhone. It runs two kinds of workout from one library, and i
 
 An interval timer moves from phase to phase by itself. A stretch routine waits for you before every stretch. A timed hold starts when you tap **Start**, and a stretch counted in reps ends when you tap **Next**.
 
-The app beeps, counts down, and speaks at each change. It keeps doing that with the screen locked, and it lowers your music for each cue without stopping it. Every screen is dark.
+The app beeps, counts down, and speaks at each change. It keeps doing that with the screen locked, and your music keeps playing at its usual volume by default. Every screen is dark.
 
 While you use other apps, the lock screen and the Dynamic Island show the phase and the time left. Before a rest ends, the app tells you to get ready.
 
@@ -89,7 +89,9 @@ With a free Apple Account the app stops opening after 7 days. Connect the phone 
 
 ## Check the audio on your phone
 
-Nobody has checked the audio on a real iPhone yet. The timer, the screens, and the sounds are tested in the simulator. Three behaviors exist only on a phone: whether the app stays awake while locked, whether your music dips and comes back, and whether the lock screen lights up for the heads-up. The app has a 1-minute check for all three.
+Nobody has checked the audio on a real iPhone yet. The timer, the screens, and the sounds are tested in the simulator. Three behaviors exist only on a phone: whether the app stays awake while locked, how the cues sound over music, and whether the lock screen lights up for the heads-up. The app has a 1-minute check for all three.
+
+In **Settings → Workout audio**, select **Cardio** for interval timers or **Stretching** for routines. Each has its own cue volume, music and headphone settings. Voice and beeps share the slider. It starts at 100% for cardio and 70% for stretching. Leave **Lower music** and **Headphone controls** off to keep your music steady.
 
 1. Start your music.
 2. In Intervals, tap the gear, then **Run 1-minute audio check**.
@@ -101,9 +103,9 @@ Nobody has checked the audio on a real iPhone yet. The timer, the screens, and t
 | "Get ready" is spoken and the screen stays dark | The Live Activity did not alert. In Intervals, open **Settings** and read the line under **Live Activity**. |
 | Three beeps, a tone, and "Round one" at 0:27 | The app stays awake while locked. |
 | Nothing after the first tone | iOS suspended the app. In Settings, open **Troubleshooting**, tap **Copy log**, and report it. |
-| The music dips for each cue and returns to full between cues | Ducking works. Change nothing. |
-| The music stays low after a cue | In **Troubleshooting**, choose **Dip, then restart audio** and run the check again. |
-| The music never dips, or the cues are hard to hear | In **Troubleshooting**, choose **Low for the whole run**. |
+| Your music stays steady during cues | This is the default. Turn on **Lower music** for Cardio if you want it to dip. |
+| With **Lower music** on, the music stays low after a cue | In **Troubleshooting**, choose **Dip, then restart audio** and run the check again. |
+| The cues are hard to hear | Raise **Cue volume** for Cardio, or enable **Lower music**. |
 
 If the run screen ever shows **No sound**, the app could not start its audio. It retries every second and the timer keeps counting.
 
@@ -112,7 +114,7 @@ If the run screen ever shows **No sound**, the app could not start its audio. It
 - Tap a workout, then **Start**.
 - The forward button skips to the next phase. The back button goes to the start of the phase before. Tap it several times to go back several phases. In the first phase it starts that phase again.
 - The tone means a phase ran out. The end of a count-in is one, so the tone after its beeps is your go. Nothing else starts with a tone: not the workout, and not a skip back or forward.
-- A skip is quiet. Your music dips at the tap, and a moment later the app says the name of the phase you landed on. With voice cues off, a skip to anything but the finish makes no sound and leaves your music alone. Tap the forward or back button several times in a row and you hear only where you stopped. Skip the last phase and the finish screen shows at once, with the finish tone one second later.
+- A skip is quiet. With **Lower music** on, your music dips at the tap. A moment later the app says the name of the phase you landed on. With voice cues off, a skip to anything but the finish makes no sound and leaves your music alone. Tap the forward or back button several times in a row and you hear only where you stopped. Skip the last phase and the finish screen shows at once, with the finish tone one second later.
 - **Pause** stops the clock. The screen turns grey and reads PAUSED. With headphone controls off, it also releases your music.
 - **How to** appears for a stretch that has a link while a routine waits and while the workout is paused. It opens the link. No hold counts down in either state, so a video costs you no time.
 - The X asks before it ends the workout. The question also says whether the workout will be saved to **History**.
@@ -349,7 +351,7 @@ The audio check covers the first two. See [Check the audio on your phone](#check
 
 ## Control a workout from your headphones
 
-Headphone controls are off until you turn them on. In **Settings**, turn on **Headphone controls**. The same switch is on the screen of every stretch routine, above **Start**.
+Headphone controls are off until you turn them on. In **Settings → Workout audio**, select **Cardio** or **Stretching** and turn on **Headphone controls**. The Stretching switch is also on every routine above **Start**.
 
 | Press | What it does |
 | --- | --- |
@@ -359,7 +361,7 @@ Headphone controls are off until you turn them on. In **Settings**, turn on **He
 
 The lock screen shows the current phase as Now Playing, with the same three controls. While a stretch routine waits, it reads "Waiting for Start" or "Waiting for Next". This is separate from the card in [See the workout while you use other apps](#see-the-workout-while-you-use-other-apps), which shows with headphone controls on or off.
 
-iOS sends headphone presses only to an app that plays audio alone. So while headphone controls are on, music from other apps stops for the whole workout. With headphone controls off, your music keeps playing and dips for each cue.
+iOS sends headphone presses only to an app that plays audio alone. So while headphone controls are on, music from other apps stops for the whole workout. With headphone controls off, your music keeps playing. **Lower music** is optional.
 
 A workout that is paused, or that waits for **Start** or **Next**, keeps its audio for 15 minutes so that a press can reach it on a locked phone. After 15 minutes it lets go, and you carry on in the app.
 

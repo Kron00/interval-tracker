@@ -14,6 +14,20 @@ final class SoundBankTests: XCTestCase {
         }
     }
 
+    func testChimesRingOutBeforeTheNextCue() throws {
+        let bank = SoundBank(log: AudioLog())
+        for sound in [Sound.tick, .phaseChange, .finish] {
+            let buffer = try XCTUnwrap(bank[sound])
+            let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+            let quarter = samples.count / 4
+            let strike = samples.prefix(quarter).map(abs).max()!
+            XCTAssertLessThan(samples.suffix(quarter).map(abs).max()!, strike / 2, "\(sound)")
+            XCTAssertLessThan(peak(of: buffer), 1)
+            XCTAssertEqual(samples.first, 0)
+            XCTAssertEqual(samples.last, 0)
+        }
+    }
+
     func testBeepsAndVoiceStayWithinThreeDecibelsOfEachOther() async throws {
         let bank = SoundBank(log: AudioLog())
         let sounds = Session(.norwegian4x4, cues: CuePreferences(), startingAt: .now).vocabulary
@@ -21,6 +35,8 @@ final class SoundBankTests: XCTestCase {
         func level(_ sound: Sound) throws -> Float {
             let buffer = try XCTUnwrap(bank[sound])
             let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+            XCTAssertEqual(samples.first, 0)
+            XCTAssertEqual(samples.last, 0)
             let energy = samples.reduce(Float.zero) { $0 + $1 * $1 }
             return 10 * log10(energy / Float(samples.count))
         }

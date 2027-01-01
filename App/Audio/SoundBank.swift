@@ -11,12 +11,12 @@ final class SoundBank {
     private let log: AudioLog
 
     nonisolated fileprivate static let sampleRate = 44_100.0
-    // Match average energy. A sine at the same peak as speech sounds much louder.
+    // Match average energy. A tone at the same peak as speech sounds much louder.
     private static let cueRMS: Float = 0.145
     private static let tones: [Sound: [Double]] = [
-        .tick: [880],
-        .phaseChange: [1320],
-        .finish: [1320, 1760],
+        .tick: [440],
+        .phaseChange: [660],
+        .finish: [660, 880],
     ]
     /// The most the speech rate may be raised to fit a phrase into its slot. Speech gets about three
     /// times as much faster as the rate rises, so 1.2 is 1.6 times normal speed. Past that it is hard to follow.
@@ -28,8 +28,8 @@ final class SoundBank {
         self.log = log
         silence = Self.buffer([Float](repeating: 0, count: Int(Self.sampleRate)), format)
         for (sound, tone) in Self.tones {
-            let each = sound.slot / Double(tone.count)
-            buffers[sound] = Self.buffer(tone.flatMap { Self.sine($0, seconds: each, gain: Double(Self.cueRMS) * sqrt(2)) }, format)
+            let samples = Self.chime(tone, seconds: sound.slot)
+            buffers[sound] = Self.buffer(Self.normalized(samples), format)
         }
     }
 
@@ -73,13 +73,25 @@ final class SoundBank {
         return Self.phraseBuffer(samples, limit: limit, format)
     }
 
-    private static func sine(_ hertz: Double, seconds: TimeInterval, gain: Double) -> [Float] {
+    private static func chime(_ pitches: [Double], seconds: TimeInterval) -> [Float] {
         let count = Int(seconds * sampleRate)
-        let ramp = 0.005 * sampleRate
-        return (0..<count).map { index in
-            let envelope = min(1, Double(min(index, count - 1 - index)) / ramp)
-            return Float(gain * envelope * sin(2 * .pi * hertz * Double(index) / sampleRate))
+        var samples = [Float](repeating: 0, count: count)
+        for (note, hertz) in pitches.enumerated() {
+            // Let the first strike ring underneath the second at the finish.
+            let start = note * count / pitches.count
+            let decay = seconds / Double(pitches.count) / 2.5
+            for index in start..<count {
+                let time = Double(index - start) / sampleRate
+                let phase = 2 * .pi * hertz * time
+                let attack = min(1, time / 0.008)
+                let release = min(1, Double(count - 1 - index) / (0.025 * sampleRate))
+                let body = exp(-time / decay)
+                // The brighter overtones of a mallet strike die away first.
+                let overtones = 0.24 * sin(2 * phase) + 0.08 * sin(4.02 * phase)
+                samples[index] += Float(attack * release * body * (sin(phase) + body * overtones))
+            }
         }
+        return samples
     }
 
     private static func withoutSilence(_ rendered: [Float]) -> [Float] {
@@ -89,26 +101,27 @@ final class SoundBank {
     }
 
     private static func phraseBuffer(_ speech: [Float], limit: Int, _ format: AVAudioFormat) -> AVAudioPCMBuffer? {
-        var samples = speech
+        guard !speech.isEmpty else { return nil }
+        var samples = Array(speech.prefix(limit))
+        // Trimming silence or cutting a long phrase can leave a click at either edge.
+        let fadeIn = min(samples.count, Int(0.003 * sampleRate))
+        let fadeOut = min(samples.count, Int((speech.count > limit ? 0.020 : 0.005) * sampleRate))
+        for step in 0..<fadeIn { samples[step] *= Float(step) / Float(fadeIn) }
+        for step in 0..<fadeOut { samples[samples.count - 1 - step] *= Float(step) / Float(fadeOut) }
+        guard samples.contains(where: { $0 != 0 }) else { return nil }
+        return buffer(normalized(samples), format)
+    }
+
+    private static func normalized(_ samples: [Float]) -> [Float] {
         var peak: Float = 0
         var energy: Float = 0
         for sample in samples {
             peak = max(peak, abs(sample))
             energy += sample * sample
         }
-        guard energy > 0 else { return nil }
         let rms = sqrt(energy / Float(samples.count))
         let gain = min(cueRMS / rms, 0.98 / peak)
-        for index in samples.indices { samples[index] *= gain }
-
-        if samples.count > limit {
-            samples.removeLast(samples.count - limit)
-            let fade = Int(0.020 * sampleRate)
-            for step in 0..<fade {
-                samples[limit - fade + step] *= Float(fade - step) / Float(fade)
-            }
-        }
-        return buffer(samples, format)
+        return samples.map { $0 * gain }
     }
 
     private static func buffer(_ samples: [Float], _ format: AVAudioFormat) -> AVAudioPCMBuffer {
